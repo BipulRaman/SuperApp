@@ -14,10 +14,11 @@ internal const val PAUSE_MEDIA_JS =
 
 /**
  * A WebView set up like a mobile browser tab, in WebView profile [profile] (null: the default
- * profile), whose cookies and site data are the only ones its pages see.
+ * profile), whose cookies and site data are the only ones its pages see. A [desktop] one
+ * identifies as Chrome's "Desktop site".
  */
 @SuppressLint("SetJavaScriptEnabled")
-internal fun newWebView(context: Context, profile: String?, profiles: Profiles): WebView = WebView(context).apply {
+internal fun newWebView(context: Context, profile: String?, profiles: Profiles, desktop: Boolean = false): WebView = WebView(context).apply {
     // First: WebView only lets a WebView move to another profile before anything is done with it.
     if (profile != null) profiles.use(this, profile)
     settings.apply {
@@ -34,7 +35,7 @@ internal fun newWebView(context: Context, profile: String?, profiles: Profiles):
         // the page through window.opener; without real windows those logins silently break.
         setSupportMultipleWindows(true)
         javaScriptCanOpenWindowsAutomatically = true
-        useChromeIdentity()
+        useChromeIdentity(desktop)
     }
     // A setting of this WebView itself, so the default profile's CookieManager sets it for any profile.
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

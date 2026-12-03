@@ -26,10 +26,12 @@ internal class PageTweak(val domain: String, val script: String) {
  * so the marks are re-checked, before the change is drawn, whenever a page change touches a
  * pinned bar or a marked element. Telling costs about as much as the change itself, so the rest
  * of the page's changes (feed, timestamps...) never trigger a scan of the whole page (battery).
+ * Business Suite (business.facebook.com) loads Meta's desktop pages, which have no such bars, so
+ * the script stops there at once.
  */
 private const val FACEBOOK_OPEN_APP_HIDER = """(function () {
   var KEY = Symbol.for('superapp.open-app-hider');
-  if (window[KEY] || window.top !== window) return;
+  if (window[KEY] || window.top !== window || location.hostname === 'business.facebook.com') return;
   window[KEY] = true;
   var BAR = '.fixed-container';
   var TAGGED = '[data-log-comp-type*="open_app" i],[role="button"][aria-label="Open app" i]';

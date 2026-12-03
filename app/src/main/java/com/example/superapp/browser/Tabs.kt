@@ -42,8 +42,9 @@ class Tab internal constructor(val account: Account, val webView: WebView) {
  *
  * Accounts are kept apart: every WebView of an added account (its pages, pop-ups and link
  * windows) is created in that account's WebView profile ([Profiles]), so it never sees another
- * account's cookies or site data. The pre-warmed WebView is in the default profile, so only a
- * site's first account takes it.
+ * account's cookies or site data. Those of a desktop site ([Site.desktop]) all identify as
+ * Chrome's "Desktop site". The pre-warmed WebView is a phone one in the default profile, so only
+ * the first account of a phone site takes it.
  *
  * The first accounts' tabs share one renderer process (each added account's run in one of its
  * own), so on phones with less memory at most [maxLive] tabs stay loaded: opening another one
@@ -109,7 +110,7 @@ class Tabs internal constructor(
         val tab = show(account)
         tab.linkWindow?.takeIf { it === tab.top }?.let(::closePopup)
         for (view in tab.views) view.evaluateJavascript(PAUSE_MEDIA_JS, null)
-        val window = takeSpare(account.profile)
+        val window = takeSpare(account)
         container.addView(window, container.indexOfChild(tab.top) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         tab.popups += window
         tab.linkWindow = window
@@ -121,7 +122,7 @@ class Tabs internal constructor(
     private fun show(account: Account, url: String): Tab {
         val tab = tabs[account.key] ?: run {
             closeLeastRecentlyUsed(keep = maxLive - 1)
-            val webView = takeSpare(account.profile)
+            val webView = takeSpare(account)
             // Index 0 keeps the WebViews below the progress bar.
             container.addView(webView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             webView.loadUrl(url)
@@ -165,8 +166,8 @@ class Tabs internal constructor(
      */
     fun openPopup(opener: WebView): WebView? {
         val tab = find(opener) ?: return null
-        // In the opener's profile: the window shows a page that the opener's page opened there.
-        val popup = create(tab.account.profile)
+        // In the opener's profile and identity: the window shows a page that the opener's page opened there.
+        val popup = create(tab.account)
         container.addView(popup, container.indexOfChild(tab.top) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (tab !== active) popup.visibility = View.GONE
         tab.popups += popup
@@ -220,7 +221,7 @@ class Tabs internal constructor(
 
     /** Creates a WebView ahead of time, so the first site opened doesn't pay for engine start-up. */
     fun prewarm() {
-        if (spare == null && !saveBattery) spare = create(profile = null)
+        if (spare == null && !saveBattery) spare = create(profile = null, desktop = false)
     }
 
     fun onStart() {
@@ -270,18 +271,21 @@ class Tabs internal constructor(
         timersPaused = pause
     }
 
-    private fun create(profile: String?): WebView = newWebView(context, profile, profiles).also(setUp)
+    /** A WebView for [account]'s windows: in its profile, and a desktop one for a desktop site. */
+    private fun create(account: Account): WebView = create(account.profile, account.site.desktop)
+
+    private fun create(profile: String?, desktop: Boolean): WebView = newWebView(context, profile, profiles, desktop).also(setUp)
 
     /** Every WebView: the tabs', their windows, and the pre-warmed one. */
     fun allWebViews(): List<WebView> = tabs.values.flatMap { it.views } + listOfNotNull(spare)
 
     /**
-     * A WebView for [profile]: the pre-warmed one if there is one and the profile is the default
-     * one it was made in, else a new one.
+     * A WebView for [account]: the pre-warmed one if there is one and it suits, i.e. a phone site's
+     * first account (it's a phone WebView in the default profile), else a new one.
      */
-    private fun takeSpare(profile: String?): WebView {
-        if (profile != null) return create(profile)
-        return (spare ?: create(profile = null)).also { spare = null }
+    private fun takeSpare(account: Account): WebView {
+        if (account.profile != null || account.site.desktop) return create(account)
+        return (spare ?: create(account)).also { spare = null }
     }
 
     /** A hidden tab stays loaded but stops drawing, playing media and (mostly) running. */

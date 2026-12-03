@@ -14,26 +14,29 @@ import androidx.webkit.WebViewFeature
  *  - User-Agent Client Hints: the Sec-CH-UA* request headers and navigator.userAgentData, which
  *    otherwise name "Android WebView" and contradict the User-Agent string.
  * (WebView no longer sends the old X-Requested-With header, so there is nothing to hide there.)
+ *
+ * A desktop site gets what Chrome for Android sends with "Desktop site" on: Chrome's Linux desktop
+ * user agent and matching client hints (not mobile, platform "Linux", no platform version or model).
  */
 
 private val CHROME_VERSION = Regex("""Chrome/(\d+)""")
 private val FULL_VERSION = Regex("""^\d+\.\d+\.\d+\.\d+""")
 
-/** Applies Chrome's identity to these settings; call before the first page loads. */
-internal fun WebSettings.useChromeIdentity() {
+/** Applies Chrome's identity, the phone's or with "Desktop site" on, to these settings; call before the first page loads. */
+internal fun WebSettings.useChromeIdentity(desktop: Boolean = false) {
     val webViewUserAgent = userAgentString
-    userAgentString = chromeUserAgent(webViewUserAgent)
+    userAgentString = if (desktop) chromeDesktopUserAgent(webViewUserAgent) else chromeUserAgent(webViewUserAgent)
     val major = chromeMajorVersion(webViewUserAgent) ?: return
     try {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-            WebSettingsCompat.setUserAgentMetadata(this, chromeMetadata(major, isMobile(webViewUserAgent)))
+            WebSettingsCompat.setUserAgentMetadata(this, chromeMetadata(major, isMobile(webViewUserAgent), desktop))
         }
     } catch (e: RuntimeException) {
         // Older or unusual WebView builds: the Chrome User-Agent string alone still applies.
     }
 }
 
-private fun chromeMetadata(major: Int, mobile: Boolean): UserAgentMetadata {
+private fun chromeMetadata(major: Int, mobile: Boolean, desktop: Boolean): UserAgentMetadata {
     val fullVersion = WebView.getCurrentWebViewPackage()?.versionName
         ?.let { FULL_VERSION.find(it)?.value }
         ?.takeIf { it.substringBefore('.') == major.toString() }
@@ -45,19 +48,26 @@ private fun chromeMetadata(major: Int, mobile: Boolean): UserAgentMetadata {
             .setFullVersion(it.fullVersion)
             .build()
     }
-    // Same values Chrome reports: real OS version and model (high-entropy hints), empty architecture.
     val metadata = UserAgentMetadata.Builder()
         .setBrandVersionList(brands)
         .setFullVersion(fullVersion)
-        .setPlatform("Android")
-        .setPlatformVersion(platformVersion(Build.VERSION.RELEASE))
-        .setModel(Build.MODEL)
-        .setMobile(mobile)
-        .setArchitecture("")
-        .setBitness(UserAgentMetadata.BITNESS_DEFAULT)
         .setWow64(false)
+    if (desktop) {
+        // As Chrome's "Desktop site": a 64-bit x86 Linux computer, no OS version or model.
+        metadata.setPlatform("Linux").setPlatformVersion("").setModel("").setMobile(false)
+            .setArchitecture("x86").setBitness(64)
+    } else {
+        // Same values Chrome reports: real OS version and model (high-entropy hints), empty architecture.
+        metadata.setPlatform("Android").setPlatformVersion(platformVersion(Build.VERSION.RELEASE)).setModel(Build.MODEL)
+            .setMobile(mobile).setArchitecture("").setBitness(UserAgentMetadata.BITNESS_DEFAULT)
+    }
     if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA_FORM_FACTORS)) {
-        metadata.setFormFactors(listOf(if (mobile) UserAgentMetadata.FORM_FACTOR_MOBILE else UserAgentMetadata.FORM_FACTOR_TABLET))
+        val formFactor = when {
+            desktop -> UserAgentMetadata.FORM_FACTOR_DESKTOP
+            mobile -> UserAgentMetadata.FORM_FACTOR_MOBILE
+            else -> UserAgentMetadata.FORM_FACTOR_TABLET
+        }
+        metadata.setFormFactors(listOf(formFactor))
     }
     return metadata.build()
 }
@@ -96,6 +106,15 @@ internal fun chromeUserAgent(webViewUserAgent: String): String {
     val major = chromeMajorVersion(webViewUserAgent) ?: return webViewUserAgent.replace("; wv)", ")")
     val mobile = if (isMobile(webViewUserAgent)) " Mobile" else ""
     return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0$mobile Safari/537.36"
+}
+
+/**
+ * The user agent Chrome for Android sends with "Desktop site" on: its Linux desktop one, keeping
+ * the real engine's major version. Unusual WebView builds without a version keep the phone's.
+ */
+internal fun chromeDesktopUserAgent(webViewUserAgent: String): String {
+    val major = chromeMajorVersion(webViewUserAgent) ?: return chromeUserAgent(webViewUserAgent)
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
 }
 
 internal fun chromeMajorVersion(userAgent: String): Int? = CHROME_VERSION.find(userAgent)?.groupValues?.get(1)?.toIntOrNull()

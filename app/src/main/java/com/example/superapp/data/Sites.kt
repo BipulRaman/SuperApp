@@ -7,8 +7,12 @@ import com.example.superapp.R
  * (bottom-left to top-right). Sites without an [icon] show [initial] instead.
  *
  * Links to [linkHosts] tapped in other apps (WhatsApp, Gmail...) open on this site; `*.` stands
- * for any subdomain, as in intent filters. Each host needs the same entry in the link intent
- * filters in AndroidManifest.xml (a test checks they match).
+ * for any subdomain, as in intent filters, and a host named outright wins over another site's
+ * `*.` (business.facebook.com is Business Suite's, not Facebook's). Each host needs the same
+ * entry in the link intent filters in AndroidManifest.xml (a test checks they match).
+ *
+ * A [desktop] site loads as Chrome's "Desktop site" does: for web apps built for computers that
+ * send phone browsers to their app, like Meta Business Suite.
  */
 class Site(
     val id: String,
@@ -18,6 +22,7 @@ class Site(
     val icon: Int = 0,
     val initial: String = name.take(1),
     val linkHosts: List<String> = emptyList(),
+    val desktop: Boolean = false,
 )
 
 /** The sites on the home grid, in display order. */
@@ -54,5 +59,16 @@ val SITES = listOf(
         colors = intArrayOf(0xFF0A66C2.toInt()),
         icon = R.drawable.ic_site_linkedin,
         linkHosts = listOf("linkedin.com", "*.linkedin.com"),
+    ),
+    // Meta Business Suite: Meta's dark slate into its blue. Signed in with Facebook: its first
+    // account shares the login of Facebook's first account, as two tabs of a browser would.
+    Site(
+        id = "business",
+        name = "Business Suite",
+        url = "https://business.facebook.com/latest/home",
+        colors = intArrayOf(0xFF1C2B33.toInt(), 0xFF0064E0.toInt()),
+        icon = R.drawable.ic_site_meta,
+        linkHosts = listOf("business.facebook.com"),
+        desktop = true,
     ),
 )

@@ -1,16 +1,16 @@
 # SuperApp
 
-A tiny native Android app (Kotlin) that opens **Facebook**, **Instagram**, **X / Twitter** and **LinkedIn** in real `WebView`s — cookies, logins, media, uploads and downloads behave like a normal mobile browser.
+A tiny native Android app (Kotlin) that opens **Facebook**, **Instagram**, **X / Twitter**, **LinkedIn** and **Meta Business Suite** in real `WebView`s — cookies, logins, media, uploads and downloads behave like a normal mobile browser.
 
 | Home screen | Site screen |
 |---|---|
-| Lite mode switch, then a grid of branded tiles, one per account (a green dot marks the ones already loaded), and **Add account** | Full-screen WebView; toolbar with a menu drawer to switch accounts (Lite mode at its top, link settings and app version at its bottom), close, reload and share |
+| Lite mode switch, then compact branded cards, two per row and one per account, short enough that the sites fit without scrolling (a green dot marks the ones already loaded), and **Add account** | Full-screen WebView; toolbar with a menu drawer to switch accounts (Lite mode at its top, link settings and app version at its bottom), close, reload and share |
 
 ---
 
 ## Why it's fast
 
-- **Tiny:** about 110 KB with no native libraries. One Activity and a few views, so it starts instantly.
+- **Tiny:** about 120 KB with no native libraries. One Activity and a few views, so it starts instantly.
 - **Sites stay alive:** each site's (and each account's) WebView is created once and then kept, so going back to it is instant and lands exactly where you left it.
 - **No waiting on loads:** content shows as soon as it paints, under a slim progress bar.
 - **Warm engine:** the WebView engine is pre-warmed right after the first frame, so even the first tap is quick.
@@ -44,6 +44,16 @@ Use two Facebook accounts (or Instagram, X, LinkedIn…) side by side, each in a
 
 ---
 
+## Meta Business Suite
+
+The **Business Suite** tile opens [Meta Business Suite](https://business.facebook.com/latest/home) to manage your Facebook Pages and Instagram business accounts: posts, inbox, insights.
+
+- **Desktop site.** Meta builds Business Suite for computers and sends phone browsers to its app, so this tile loads it the way Chrome's **Desktop site** option does: Chrome's desktop user agent and matching client hints. Pinch to zoom where its pages are small. The other sites keep their phone versions.
+- **Login.** It signs in with Facebook, so its first account shares the login of Facebook's first account (same cookies, like two tabs in a browser): signed in on one, signed in on both. To manage it as another Facebook user, add a Business Suite account (**Add account** → Business Suite), which has a login of its own.
+- **Links** to business.facebook.com tapped in other apps open on Business Suite.
+
+---
+
 ## Stack
 
 - **Kotlin** on the Android SDK, plus only `androidx.webkit` (for Chrome's client hints) — no Compose, AppCompat or start-up initializers
@@ -71,14 +81,14 @@ SuperApp/                                  # repo root: metadata only
       │  ├─ AndroidManifest.xml
       │  ├─ java/com/example/superapp/
       │  │  ├─ MainActivity.kt             # switches screens, lifecycle, back navigation, accounts
-      │  │  ├─ data/Sites.kt               # the sites shown on the home grid
+      │  │  ├─ data/Sites.kt               # the sites shown on the home grid (and which load as a desktop site)
       │  │  ├─ data/Accounts.kt            # each site's accounts: its first one + the ones added (kept across restarts)
       │  │  ├─ home/HomeScreen.kt          # a tile per account + "already loaded" dots + Add account
       │  │  ├─ browser/
       │  │  │  ├─ Tabs.kt                  # one persistent WebView per account (the speed-up) + its pop-ups
       │  │  │  ├─ Profiles.kt              # WebView profiles: each added account's own cookies and site data
       │  │  │  ├─ WebViews.kt              # WebView settings
-      │  │  │  ├─ ChromeIdentity.kt        # look exactly like Chrome: user agent + client hints
+      │  │  │  ├─ ChromeIdentity.kt        # look exactly like Chrome: user agent + client hints (phone, or Desktop site)
       │  │  │  ├─ BrowserScreen.kt         # toolbar (menu, account title, close, reload, share) + progress bar
       │  │  │  ├─ SiteDrawer.kt            # menu drawer: Home + every account + Add account, app version
       │  │  │  ├─ ShareLinks.kt            # cleans shared links: tracking parameters, click-tracking redirects
@@ -92,7 +102,7 @@ SuperApp/                                  # repo root: metadata only
       │  │  │  ├─ CaptureProvider.kt       # private file for camera captures (minimal FileProvider)
       │  │  │  ├─ Downloads.kt             # downloads via DownloadManager
       │  │  │  └─ FullscreenVideo.kt       # fullscreen <video>
-      │  │  └─ ui/                         # square tiles, site colors, account badges and dialogs, Lite mode switch, system bars / insets
+      │  │  └─ ui/                         # compact home tiles, site colors, account badges and dialogs, Lite mode switch, system bars / insets
       │  └─ res/
       │     ├─ drawable/                   # vector icons: launcher layers, site glyphs, toolbar
       │     ├─ mipmap-anydpi/ic_launcher.xml  # adaptive launcher icon (+ themed monochrome layer)
@@ -118,7 +128,7 @@ To add or change sites, edit [app/src/main/java/com/example/superapp/data/Sites.
 Site(id = "youtube", name = "YouTube", url = "https://m.youtube.com/", colors = intArrayOf(0xFFFF0000.toInt()))
 ```
 
-`icon` is optional — without one the tile shows the first letter of the name. Icons are vector drawables in `app/src/main/res/drawable/` (24×24 viewport, white). `linkHosts` (optional) lists the hosts whose links, tapped in other apps, open on that site; add the same hosts to the link intent filters in [AndroidManifest.xml](app/src/main/AndroidManifest.xml) (a test checks they match).
+`icon` is optional — without one the tile shows the first letter of the name. Icons are vector drawables in `app/src/main/res/drawable/` (24×24 viewport, white). `linkHosts` (optional) lists the hosts whose links, tapped in other apps, open on that site; add the same hosts to the link intent filters in [AndroidManifest.xml](app/src/main/AndroidManifest.xml) (a test checks they match). A host named outright wins over another site's `*.` pattern. `desktop = true` loads the site as Chrome's **Desktop site** (for web apps that send phones to their app).
 
 ---
 
@@ -182,19 +192,19 @@ The APK lands at `app/build/outputs/apk/release/SuperApp-release.apk`. Without e
 - **Cookies live inside SuperApp** (sandboxed by the package id), separate from Chrome; each added account's in a profile of its own (see [Several accounts on a site](#several-accounts-on-a-site)). They are excluded from backups and device transfers.
 - **Memory.** Opened accounts stay loaded for instant switching (paused while hidden, see [Battery](#battery)). The sites' first accounts share one page renderer (each added account has its own), so phones with less than 6 GB of RAM keep only the 2–3 most recently used ones loaded (opening another closes the least recently used one). If a renderer still crashes or is killed, the accounts it ran close and SuperApp returns to the grid. To close one yourself, tap **✕** (left of reload): it's unloaded and SuperApp returns to the grid; you stay logged in, and opening it again loads it fresh.
 - **Uploads** use the system file picker, plus the camera/camcorder when a site accepts photos or videos.
-- **Facebook's "Open app" nags** are hidden: its "Open app" buttons, and the bar pinned to the bottom of the screen when that button is all it holds (the comment box and dialogs stay). A small script ([PageTweaks.kt](app/src/main/java/com/example/superapp/browser/PageTweaks.kt)) is injected into facebook.com pages only, before Facebook's own scripts run. Similar fixes for other sites go in the same file.
+- **Facebook's "Open app" nags** are hidden: its "Open app" buttons, and the bar pinned to the bottom of the screen when that button is all it holds (the comment box and dialogs stay). A small script ([PageTweaks.kt](app/src/main/java/com/example/superapp/browser/PageTweaks.kt)) is injected into facebook.com pages only (not Business Suite's), before Facebook's own scripts run. Similar fixes for other sites go in the same file.
 - **Sharing** (top-right) sends just the current page's link (no title or text). Every link SuperApp shares or copies is cleaned of tracking in its query string, while parameters the page needs (post ids, `v=`, `t=`…) stay:
   - who referred you or where it was shared from: `ref`, `referrer`, `ref_src`, Instagram's `igsh`, X's `s`/`t`, YouTube's and Spotify's `si`, Facebook's `mibextid`/`wtsid`;
   - ad-click and analytics tags: `utm_*`, `fbclid`, `gclid`, `gad_*`, `msclkid`, Matomo's `mtm_*`/`pk_*`, HubSpot's, Mailchimp's, Marketo's and similar;
   - the sites' own trackers: Facebook's `__cft__`/`__tn__`, LinkedIn's `trk`/`rcm`, TikTok's and Reddit's share ids…;
   - click-tracking redirects (Facebook's and Messenger's `l.php?u=`, Instagram's, LinkedIn's, YouTube's, Google's `/url?q=`) are replaced by the link they lead to.
-- **The sites' own Share buttons** ("Share via…", "More options") open Android's share sheet too. They use the Web Share API (`navigator.share`), which WebView lacks, so SuperApp provides it on Facebook, Instagram, X and LinkedIn pages only, and only after a tap. Just the link goes out, cleaned as above — any title or text the page adds is left out. Nothing on the phone becomes visible to the page.
+- **The sites' own Share buttons** ("Share via…", "More options") open Android's share sheet too. They use the Web Share API (`navigator.share`), which WebView lacks, so SuperApp provides it on Facebook (Business Suite included), Instagram, X and LinkedIn pages only, and only after a tap. Just the link goes out, cleaned as above — any title or text the page adds is left out. Nothing on the phone becomes visible to the page.
 - **Long-press** a link to open it in your browser, copy it or share it (cleaned as above), or an image to save it to Downloads or copy its address. Pages that handle long presses themselves (e.g. reactions) keep doing so.
-- **Links from other apps.** Facebook, Instagram, X / Twitter and LinkedIn links tapped in WhatsApp, Gmail, Messages… open in SuperApp, on that site (if it has several accounts, you pick which one). If it's already open, the link opens over it, so the page you were on stays as it was; back closes the link and returns to the app you tapped it in. Links to other sites still open in your browser.
+- **Links from other apps.** Facebook, Instagram, X / Twitter, LinkedIn and Business Suite links tapped in WhatsApp, Gmail, Messages… open in SuperApp, on that site (if it has several accounts, you pick which one). If it's already open, the link opens over it, so the page you were on stays as it was; back closes the link and returns to the app you tapped it in. Links to other sites still open in your browser.
   - **Android 12 and newer** only send these links to an app you approve. Once: open the menu → **Open links in SuperApp** (it shows Off / On) → **Add link** → tick every link → **Add**. On Android 11 and older, pick SuperApp (and **Always**) the first time you tap such a link.
   - If the official Facebook, Instagram, X or LinkedIn app is installed, it claims its links first and Android greys them out under **Add link**. In that app's App info → **Open by default**, choose **In your browser** (on older Android, turn off **Open supported links**) to free them for SuperApp.
   - Only plain `http`/`https` links on those sites' hosts are accepted, and they're reloaded over `https` from the checked host, so a crafted link can't slip another site into a site's tab.
-- **Links to other apps** open those apps, only when you tap them, so pages can't bounce you out of SuperApp on their own: `intent:`, `mailto:`, `tel:`, store links…, and, like in Chrome, web links an installed app owns — WhatsApp (so a site's **Share to WhatsApp** opens WhatsApp), YouTube, Maps…. Links to Facebook, Instagram, X / Twitter and LinkedIn, and links within the site you're on, always stay in SuperApp.
+- **Links to other apps** open those apps, only when you tap them, so pages can't bounce you out of SuperApp on their own: `intent:`, `mailto:`, `tel:`, store links…, and, like in Chrome, web links an installed app owns — WhatsApp (so a site's **Share to WhatsApp** opens WhatsApp), YouTube, Maps…. Links to Facebook (Business Suite included), Instagram, X / Twitter and LinkedIn, and links within the site you're on, always stay in SuperApp.
 
 ---
 

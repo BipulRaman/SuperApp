@@ -36,6 +36,8 @@ class IncomingLinksTest {
             "https://mobile.twitter.com/someone" to "x",
             "https://www.linkedin.com/posts/someone_activity-1" to "linkedin",
             "https://in.linkedin.com/in/someone" to "linkedin",
+            // Named by Business Suite, though Facebook's *.facebook.com covers it too.
+            "https://business.facebook.com/latest/inbox/all?asset_id=1" to "business",
         )
         for ((url, site) in links) {
             assertEquals(url, site, link(url)?.site?.id)

@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.example.superapp.ui.SquareFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A home grid tile: a short card (TileLayout) with the site's glyph at the top and its name,
+     plus the account line when the site has several accounts, at the bottom. -->
+<com.example.superapp.ui.TileLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clickable="true"
     android:clipToPadding="false"
     android:focusable="true"
     android:foreground="@drawable/tile_ripple"
-    android:padding="18dp">
+    android:padding="14dp">
 
     <ImageView
         android:id="@+id/glyph"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
         android:importantForAccessibility="no" />
 
     <TextView
@@ -21,7 +23,7 @@
         android:importantForAccessibility="no"
         android:includeFontPadding="false"
         android:textColor="@color/text_primary"
-        android:textSize="36sp"
+        android:textSize="28sp"
         android:textStyle="bold"
         android:visibility="gone" />
 
@@ -31,7 +33,7 @@
         android:layout_width="10dp"
         android:layout_height="10dp"
         android:layout_gravity="top|end"
-        android:layout_margin="4dp"
+        android:layout_margin="2dp"
         android:background="@drawable/live_dot"
         android:importantForAccessibility="no"
         android:visibility="gone" />
@@ -40,10 +42,10 @@
          (an AccountBadge, set in code). -->
     <View
         android:id="@+id/badge"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:layout_marginStart="28dp"
-        android:layout_marginTop="28dp"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="18dp"
         android:importantForAccessibility="no"
         android:visibility="gone" />
 
@@ -55,11 +57,13 @@
 
         <TextView
             android:id="@+id/name"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:importantForAccessibility="no"
+            android:maxLines="1"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <!-- Which account: its nickname, or "Account 2" when the site has several. Its end
@@ -68,12 +72,12 @@
             android:id="@+id/account"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="28dp"
+            android:layout_marginEnd="26dp"
             android:ellipsize="end"
             android:importantForAccessibility="no"
             android:maxLines="1"
             android:textColor="#E6FFFFFF"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -81,15 +85,15 @@
          into the tile's padding so it can be bigger to tap than it looks. -->
     <ImageButton
         android:id="@+id/edit"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="-11dp"
-        android:layout_marginBottom="-11dp"
+        android:layout_marginEnd="-10dp"
+        android:layout_marginBottom="-10dp"
         android:background="@drawable/edit_button_background"
         android:contentDescription="@string/account_nickname"
-        android:padding="11dp"
+        android:padding="10dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_edit"
         android:visibility="gone" />
-</com.example.superapp.ui.SquareFrameLayout>
+</com.example.superapp.ui.TileLayout>

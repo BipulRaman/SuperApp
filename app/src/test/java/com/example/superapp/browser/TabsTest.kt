@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.fakes.RoboWebSettings
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -292,5 +293,32 @@ class TabsTest {
         assertFalse(tabs.isOpen(second))
         assertTrue(tabs.isOpen(accounts[0]))
         assertNull(tabs.active)
+    }
+
+    @Test
+    fun `a desktop site's windows all identify as Chrome's desktop site`() {
+        // A real WebView's user agent (Robolectric's has no Chrome version to keep).
+        RoboWebSettings.setDefaultUserAgentOverride(
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Version/4.0 Chrome/127.0.6533.103 Mobile Safari/537.36",
+        )
+        try {
+            val tabs = tabs(maxLive = Int.MAX_VALUE)
+            tabs.prewarm()
+            val spare = tabs.allWebViews().single()
+            val site = Site("d", "Desktop", "https://d.example/", intArrayOf(0), desktop = true)
+            val tab = tabs.show(Account(site, profile = null, number = 1))
+
+            assertNotSame(spare, tab.webView) // The pre-warmed WebView is a phone one.
+            val windows = listOf(tab.webView, tabs.openPopup(tab.webView)!!, tabs.showLink(tab.account, "https://d.example/a").top)
+            for (window in windows) assertTrue(window.settings.userAgentString.startsWith("Mozilla/5.0 (X11; Linux x86_64)"))
+
+            val phone = tabs.show(accounts[0])
+
+            assertSame(spare, phone.webView)
+            assertTrue(phone.webView.settings.userAgentString.contains("(Linux; Android 10; K)"))
+        } finally {
+            RoboWebSettings.setDefaultUserAgentOverride(null)
+        }
     }
 }

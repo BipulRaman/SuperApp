@@ -35,6 +35,18 @@ class ChromeIdentityTest {
     }
 
     @Test
+    fun `desktop sites get the user agent of Chrome's desktop site`() {
+        val webView = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Version/4.0 Chrome/127.0.6533.103 Mobile Safari/537.36"
+
+        assertEquals(
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36",
+            chromeDesktopUserAgent(webView),
+        )
+        assertEquals("Custom (Linux; Android 14)", chromeDesktopUserAgent("Custom (Linux; Android 14; wv)"))
+    }
+
+    @Test
     fun `client hint brands match what Chrome itself sends`() {
         // Sec-CH-UA values observed from real Chrome releases.
         val expected = mapOf(

@@ -3,7 +3,7 @@
     android:color="#33FFFFFF">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
+            <corners android:radius="20dp" />
             <solid android:color="@android:color/white" />
         </shape>
     </item>

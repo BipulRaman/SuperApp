@@ -38,7 +38,9 @@ internal fun incomingLink(uri: Uri, sites: List<Site>): IncomingLink? {
     val scheme = uri.scheme?.lowercase()
     if ((scheme != "http" && scheme != "https") || uri.isOpaque || uri.encodedUserInfo != null) return null
     val host = uri.host?.lowercase()?.removeSuffix(".")?.takeIf(HOST_NAME::matches) ?: return null
-    val site = sites.firstOrNull { it.hasLinkHost(host) } ?: return null
+    // The site naming the host outright, else one whose *. covers it: business.facebook.com
+    // opens on Business Suite, though Facebook's *.facebook.com covers it too.
+    val site = sites.firstOrNull { host in it.linkHosts } ?: sites.firstOrNull { it.hasLinkHost(host) } ?: return null
     val url = buildString {
         append("https://").append(host)
         append(uri.encodedPath?.takeIf { it.startsWith('/') } ?: "/")

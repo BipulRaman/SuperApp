@@ -81,6 +81,15 @@
                 <data android:host="linkedin.com" />
                 <data android:host="*.linkedin.com" />
             </intent-filter>
+            <!-- Also covered by *.facebook.com above; named so these links open on Business Suite. -->
+            <intent-filter tools:ignore="AppLinkWarning">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="business.facebook.com" />
+            </intent-filter>
         </activity>
 
         <!-- Lets camera apps write a photo/video for uploads; only reachable via one-off URI grants. -->

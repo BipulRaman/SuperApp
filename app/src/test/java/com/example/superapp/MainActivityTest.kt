@@ -366,7 +366,7 @@ class MainActivityTest {
             listOf(activity.getString(R.string.menu_home)) + SITES.map { it.name } + activity.getString(R.string.add_account),
             rows.map { it.findViewById<TextView>(R.id.label).text.toString() },
         )
-        assertEquals(listOf(false, true, false, false, false, false), rows.map { it.isSelected })
+        assertEquals(listOf(false, true, false, false, false, false, false), rows.map { it.isSelected })
         assertEquals(View.VISIBLE, rows[1].findViewById<View>(R.id.live).visibility)
         assertEquals(View.GONE, rows[2].findViewById<View>(R.id.live).visibility)
         assertEquals(

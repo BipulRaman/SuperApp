@@ -19,10 +19,11 @@ import com.example.superapp.ui.siteBackground
 import com.example.superapp.ui.titleWithDetail
 
 /**
- * The home grid: a square tile per account, two per row, with a dot on those already loaded, and
- * "Add account" under it ([onAdd]). A site's accounts sit together, and when it has several, each
- * tile shows its account's number and name ("Account 2", or its nickname), with a pencil that
- * edits the nickname ([onEditNickname]). Long-pressing a tile opens its account's menu ([onMenu]).
+ * The home grid: a short card per account (TileLayout), two per row, so the sites fit without
+ * scrolling, with a dot on those already loaded, and "Add account" under it ([onAdd]). A site's
+ * accounts sit together, and when it has several, each tile shows its account's number and name
+ * ("Account 2", or its nickname), with a pencil that edits the nickname ([onEditNickname]).
+ * Long-pressing a tile opens its account's menu ([onMenu]).
  */
 class HomeScreen(
     private val view: View,
@@ -54,7 +55,7 @@ class HomeScreen(
     fun showAccounts(accounts: List<Account>) {
         val context = view.context
         val inflater = LayoutInflater.from(context)
-        val gap = context.dp(14)
+        val gap = context.dp(12)
         grid.removeAllViews()
         tiles.clear()
         accounts.chunked(2).forEachIndexed { rowIndex, rowAccounts ->
@@ -82,7 +83,7 @@ class HomeScreen(
     private fun bind(tile: View, account: Account) {
         val context = tile.context
         val site = account.site
-        tile.background = context.siteBackground(site, radiusDp = 22, sheen = true)
+        tile.background = context.siteBackground(site, radiusDp = 20, sheen = true)
         tile.contentDescription = context.accountTitle(account)
         if (site.icon != 0) {
             tile.findViewById<ImageView>(R.id.glyph).setImageResource(site.icon)
