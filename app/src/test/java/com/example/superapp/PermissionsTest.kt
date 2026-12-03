@@ -30,7 +30,7 @@ class PermissionsTest {
     fun `downloads need no permission`() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-        Downloads(activity).start("https://example.com/files/report.pdf", "Mozilla/5.0", null, "application/pdf")
+        Downloads(activity).start("https://example.com/files/report.pdf", "Mozilla/5.0", null, "application/pdf", cookies = null)
 
         assertNull(shadowOf(activity).lastRequestedPermission)
         val manager = activity.getSystemService(DownloadManager::class.java)

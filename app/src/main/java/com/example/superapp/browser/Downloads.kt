@@ -5,20 +5,19 @@ import android.app.DownloadManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.widget.Toast
 import com.example.superapp.R
 
 /**
- * Saves files a page offers for download, with the page's cookies, and without any storage
- * permission: into the public Downloads folder on Android 10+, and into SuperApp's own Downloads
- * folder (Android/data/...) on Android 8-9, where the public one would need a permission. Either
- * way the download notification opens the file.
+ * Saves files a page offers for download, with [start]'s cookies (those of the account the page
+ * belongs to), and without any storage permission: into the public Downloads folder on Android
+ * 10+, and into SuperApp's own Downloads folder (Android/data/...) on Android 8-9, where the public
+ * one would need a permission. Either way the download notification opens the file.
  */
 internal class Downloads(private val activity: Activity) {
 
-    fun start(url: String, userAgent: String, contentDisposition: String?, mimeType: String?) {
+    fun start(url: String, userAgent: String, contentDisposition: String?, mimeType: String?, cookies: String?) {
         if (!URLUtil.isNetworkUrl(url)) return toast(activity.getString(R.string.download_unsupported))
         val manager = activity.getSystemService(DownloadManager::class.java)
             ?: return toast(activity.getString(R.string.download_failed))
@@ -34,7 +33,7 @@ internal class Downloads(private val activity: Activity) {
             } else {
                 request.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName)
             }
-            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            cookies?.let { request.addRequestHeader("Cookie", it) }
             manager.enqueue(request)
             toast(activity.getString(R.string.download_started, fileName))
         } catch (e: RuntimeException) {

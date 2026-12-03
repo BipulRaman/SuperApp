@@ -28,4 +28,20 @@
     <string name="menu_copy_image_link">Copy image link</string>
     <string name="menu_image">Image</string>
     <string name="copied">Copied</string>
+    <string name="add_account">Add account</string>
+    <string name="add_account_detail">Sign in to a site with another account</string>
+    <string name="add_account_message">Pick a site. The new account gets its own tab, sign-in and site data, kept apart from your other accounts.</string>
+    <string name="add_account_to">Add another %1$s account</string>
+    <string name="link_account_title">Open in which %1$s account?</string>
+    <string name="account_number">Account %1$d</string>
+    <string name="account_title">%1$s · %2$s</string>
+    <string name="account_nickname">Edit nickname</string>
+    <string name="account_nickname_title">Nickname for %1$s account %2$d</string>
+    <string name="cd_edit_nickname">Edit nickname of %1$s</string>
+    <string name="account_save">Save</string>
+    <string name="account_remove">Remove account</string>
+    <string name="account_remove_title">Remove %1$s?</string>
+    <string name="account_remove_message">You\'ll be signed out of it, and its cookies and site data are deleted from this phone. Your other accounts stay as they are.</string>
+    <string name="account_remove_confirm">Remove</string>
+    <string name="accounts_unsupported">Extra accounts need a newer Android System WebView. Update it from the Play Store, then try again.</string>
 </resources>

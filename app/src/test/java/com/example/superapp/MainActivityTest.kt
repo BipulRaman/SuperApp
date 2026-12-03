@@ -355,7 +355,7 @@ class MainActivityTest {
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
 
     @Test
-    fun `the menu opens a drawer with home and every site`() {
+    fun `the menu opens a drawer with home, every site and add account`() {
         tiles[0].performClick()
 
         openDrawer()
@@ -363,10 +363,10 @@ class MainActivityTest {
         assertTrue(isShown(R.id.drawer_layer))
         val rows = drawerRows()
         assertEquals(
-            listOf(activity.getString(R.string.menu_home)) + SITES.map { it.name },
+            listOf(activity.getString(R.string.menu_home)) + SITES.map { it.name } + activity.getString(R.string.add_account),
             rows.map { it.findViewById<TextView>(R.id.label).text.toString() },
         )
-        assertEquals(listOf(false, true, false, false, false), rows.map { it.isSelected })
+        assertEquals(listOf(false, true, false, false, false, false), rows.map { it.isSelected })
         assertEquals(View.VISIBLE, rows[1].findViewById<View>(R.id.live).visibility)
         assertEquals(View.GONE, rows[2].findViewById<View>(R.id.live).visibility)
         assertEquals(

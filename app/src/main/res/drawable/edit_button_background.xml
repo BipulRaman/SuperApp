@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A see-through round button over a site's colors: the nickname pencil on home tiles. The
+     circle is inset so the button's touch area is larger than what it draws. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#40FFFFFF">
+    <item>
+        <inset android:inset="4dp">
+            <shape android:shape="oval">
+                <solid android:color="#2EFFFFFF" />
+            </shape>
+        </inset>
+    </item>
+</ripple>

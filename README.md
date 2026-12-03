@@ -4,14 +4,14 @@ A tiny native Android app (Kotlin) that opens **Facebook**, **Instagram**, **X /
 
 | Home screen | Site screen |
 |---|---|
-| Lite mode switch, then a 2×2 grid of branded tiles (a green dot marks sites that are already loaded) | Full-screen WebView; toolbar with a menu drawer to switch sites (Lite mode at its top, link settings and app version at its bottom), close, reload and share |
+| Lite mode switch, then a grid of branded tiles, one per account (a green dot marks the ones already loaded), and **Add account** | Full-screen WebView; toolbar with a menu drawer to switch accounts (Lite mode at its top, link settings and app version at its bottom), close, reload and share |
 
 ---
 
 ## Why it's fast
 
-- **Tiny:** under 100 KB with no native libraries. One Activity and a few views, so it starts instantly.
-- **Sites stay alive:** each site's WebView is created once and then kept, so going back to a site is instant and lands exactly where you left it.
+- **Tiny:** about 110 KB with no native libraries. One Activity and a few views, so it starts instantly.
+- **Sites stay alive:** each site's (and each account's) WebView is created once and then kept, so going back to it is instant and lands exactly where you left it.
 - **No waiting on loads:** content shows as soon as it paints, under a slim progress bar.
 - **Warm engine:** the WebView engine is pre-warmed right after the first frame, so even the first tap is quick.
 
@@ -24,9 +24,23 @@ Pages only run while a site is on screen:
 - **Leaving the app** (home button, screen off, another app) stops all audio and video, then pauses every page's scripts, timers and layout until you're back. SuperApp has no background services, alarms, location access or push, so it does nothing in the background.
 - **On the home grid**, every site is paused the same way.
 - **Sites you switch away from** stop their audio and video, embedded players (YouTube…) included, and WebView throttles their timers.
-- **Battery Saver on:** only one site stays loaded (opening another closes the rest) and no WebView is pre-warmed. Battery Saver also turns on dark theme, which the sites follow (they always follow the system's light/dark setting); SuperApp's own screens are always dark.
+- **Battery Saver on:** only one site (one account) stays loaded (opening another closes the rest) and no WebView is pre-warmed. Battery Saver also turns on dark theme, which the sites follow (they always follow the system's light/dark setting); SuperApp's own screens are always dark.
 - **Lite mode** (switch at the top of the home screen and of the menu): videos load and play only when you tap them, on every site. The feeds otherwise autoplay videos and download them ahead as you scroll — Facebook's NASA page pulled 20 MB in 30 s even with autoplay blocked — which is where most data and battery go. In Lite mode a video you haven't tapped can't start, doesn't preload, and its player's video downloads wait (without failing) until you tap it; on most sites its stream isn't even connected until then, so tapping one video doesn't load the others. Measured with Lite mode on: 0 bytes of video before a tap on Facebook, X and LinkedIn, and on X a tap loaded only the tapped video; X's feed used 0 MB of video instead of 79.5 MB and a third less CPU. Lite mode itself costs no battery: it does nothing on its own (no timers or polling), only a quick check when a page requests something or a video event happens — on a page without videos the CPU use was the same. Audio also only plays when tapped, and pages are told to save data (`navigator.connection.saveData`). Off by default; SuperApp remembers it.
 - **Facebook's page fix** only reacts to changes in Facebook's pinned bars, so it costs next to nothing while the feed scrolls and updates.
+
+---
+
+## Several accounts on a site
+
+Use two Facebook accounts (or Instagram, X, LinkedIn…) side by side, each in a tab of its own:
+
+- **Add one:** tap **Add account** (home screen or menu) and pick the site, or long-press a site's tile → **Add another … account**. The new account opens on the site's sign-in page. Up to 9 accounts per site.
+- **Kept apart:** every added account has its own WebView profile: its own cookies and logins, local storage, IndexedDB, cache and service workers, and its pages run in a page renderer of their own. Nothing in it is visible to any other account, and nothing of theirs to it. Its pop-ups ("Continue with Google"…), the links shown over it and its downloads all use its own profile and cookies. A site's first account keeps the storage SuperApp has always used, so existing logins stay.
+- **Told apart:** once a site has several accounts, each one's tile, menu row and toolbar chip carry its number on a dot of its own color, and it's named "Account 1", "Account 2"… or by its nickname.
+- **Nicknames:** tap the ✎ next to "Account 2" (on its home tile or in the menu), or long-press the account → **Edit nickname**, and type one, e.g. "Work". The toolbar then reads "Facebook · Work". Clear it to go back to "Account 2". A site's only account can have a nickname too (long-press its tile).
+- **Remove one:** long-press an added account → **Remove account**. You're signed out right away (its cookies and site data are cleared), and the rest of its data is deleted the next time SuperApp starts. A site's first account can't be removed; sign out on the site instead.
+- **Links from other apps:** when the site has several accounts, SuperApp asks which one opens the link ("Open in which Facebook account?", with the link shown); **Cancel** leaves it unopened. A site with one account opens it right away.
+- Needs an up-to-date **Android System WebView** (one that supports profiles). On an older one, **Add account** says so, and accounts added earlier don't open rather than share another account's logins.
 
 ---
 
@@ -56,15 +70,17 @@ SuperApp/                                  # repo root: metadata only
       ├─ main/
       │  ├─ AndroidManifest.xml
       │  ├─ java/com/example/superapp/
-      │  │  ├─ MainActivity.kt             # switches screens, lifecycle, back navigation
+      │  │  ├─ MainActivity.kt             # switches screens, lifecycle, back navigation, accounts
       │  │  ├─ data/Sites.kt               # the sites shown on the home grid
-      │  │  ├─ home/HomeScreen.kt          # tile grid + "already loaded" dots
+      │  │  ├─ data/Accounts.kt            # each site's accounts: its first one + the ones added (kept across restarts)
+      │  │  ├─ home/HomeScreen.kt          # a tile per account + "already loaded" dots + Add account
       │  │  ├─ browser/
-      │  │  │  ├─ Tabs.kt                  # one persistent WebView per site (the speed-up) + its pop-ups
+      │  │  │  ├─ Tabs.kt                  # one persistent WebView per account (the speed-up) + its pop-ups
+      │  │  │  ├─ Profiles.kt              # WebView profiles: each added account's own cookies and site data
       │  │  │  ├─ WebViews.kt              # WebView settings
       │  │  │  ├─ ChromeIdentity.kt        # look exactly like Chrome: user agent + client hints
-      │  │  │  ├─ BrowserScreen.kt         # toolbar (menu, title, close, reload, share) + progress bar
-      │  │  │  ├─ SiteDrawer.kt            # menu drawer: Home + every site, app version
+      │  │  │  ├─ BrowserScreen.kt         # toolbar (menu, account title, close, reload, share) + progress bar
+      │  │  │  ├─ SiteDrawer.kt            # menu drawer: Home + every account + Add account, app version
       │  │  │  ├─ ShareLinks.kt            # cleans shared links: tracking parameters, click-tracking redirects
       │  │  │  ├─ WebShare.kt              # the sites' own Share buttons → Android's share sheet
       │  │  │  ├─ LongPress.kt             # long-press menu for links and images
@@ -76,7 +92,7 @@ SuperApp/                                  # repo root: metadata only
       │  │  │  ├─ CaptureProvider.kt       # private file for camera captures (minimal FileProvider)
       │  │  │  ├─ Downloads.kt             # downloads via DownloadManager
       │  │  │  └─ FullscreenVideo.kt       # fullscreen <video>
-      │  │  └─ ui/                         # square tiles, site colors, Lite mode switch, system bars / insets
+      │  │  └─ ui/                         # square tiles, site colors, account badges and dialogs, Lite mode switch, system bars / insets
       │  └─ res/
       │     ├─ drawable/                   # vector icons: launcher layers, site glyphs, toolbar
       │     ├─ mipmap-anydpi/ic_launcher.xml  # adaptive launcher icon (+ themed monochrome layer)
@@ -163,8 +179,8 @@ The APK lands at `app/build/outputs/apk/release/SuperApp-release.apk`. Without e
 - **Android only** (8.0+).
 - **No permissions to grant.** SuperApp only declares internet access, which Android grants at install without asking. It never asks for the camera, microphone, location, contacts or storage, and sites' requests for them are always refused. Uploads go through the system file picker or camera app, so only what you pick is shared. Downloads land in Downloads (Android 10+) or in SuperApp's own folder (Android 8–9); either way the download notification opens them.
 - **Logins.** Sites refuse or redirect logins when they spot an embedded WebView, so SuperApp identifies itself exactly like Chrome for Android on the same engine version: Chrome's User-Agent string *and* matching User-Agent Client Hints (`Sec-CH-UA*` headers, `navigator.userAgentData`), which WebView would otherwise fill with "Android WebView". Sign-in buttons that open a pop-up ("Continue with Google/Apple") get a real window over the site, linked back to it like in Chrome; back or the page itself closes it. Pop-ups the user didn't tap for are blocked.
-- **Cookies live inside SuperApp** (sandboxed by the package id), separate from Chrome. They are excluded from backups and device transfers.
-- **Memory.** Opened sites stay loaded for instant switching (paused while hidden, see [Battery](#battery)). They all share one page renderer, so phones with less than 6 GB of RAM keep only the 2–3 most recently used sites loaded (opening another closes the least recently used one). If the renderer still crashes or is killed, the loaded sites close and SuperApp returns to the grid. To close a site yourself, tap **✕** (left of reload): it's unloaded and SuperApp returns to the grid; you stay logged in, and opening it again loads it fresh.
+- **Cookies live inside SuperApp** (sandboxed by the package id), separate from Chrome; each added account's in a profile of its own (see [Several accounts on a site](#several-accounts-on-a-site)). They are excluded from backups and device transfers.
+- **Memory.** Opened accounts stay loaded for instant switching (paused while hidden, see [Battery](#battery)). The sites' first accounts share one page renderer (each added account has its own), so phones with less than 6 GB of RAM keep only the 2–3 most recently used ones loaded (opening another closes the least recently used one). If a renderer still crashes or is killed, the accounts it ran close and SuperApp returns to the grid. To close one yourself, tap **✕** (left of reload): it's unloaded and SuperApp returns to the grid; you stay logged in, and opening it again loads it fresh.
 - **Uploads** use the system file picker, plus the camera/camcorder when a site accepts photos or videos.
 - **Facebook's "Open app" nags** are hidden: its "Open app" buttons, and the bar pinned to the bottom of the screen when that button is all it holds (the comment box and dialogs stay). A small script ([PageTweaks.kt](app/src/main/java/com/example/superapp/browser/PageTweaks.kt)) is injected into facebook.com pages only, before Facebook's own scripts run. Similar fixes for other sites go in the same file.
 - **Sharing** (top-right) sends just the current page's link (no title or text). Every link SuperApp shares or copies is cleaned of tracking in its query string, while parameters the page needs (post ids, `v=`, `t=`…) stay:
@@ -174,7 +190,7 @@ The APK lands at `app/build/outputs/apk/release/SuperApp-release.apk`. Without e
   - click-tracking redirects (Facebook's and Messenger's `l.php?u=`, Instagram's, LinkedIn's, YouTube's, Google's `/url?q=`) are replaced by the link they lead to.
 - **The sites' own Share buttons** ("Share via…", "More options") open Android's share sheet too. They use the Web Share API (`navigator.share`), which WebView lacks, so SuperApp provides it on Facebook, Instagram, X and LinkedIn pages only, and only after a tap. Just the link goes out, cleaned as above — any title or text the page adds is left out. Nothing on the phone becomes visible to the page.
 - **Long-press** a link to open it in your browser, copy it or share it (cleaned as above), or an image to save it to Downloads or copy its address. Pages that handle long presses themselves (e.g. reactions) keep doing so.
-- **Links from other apps.** Facebook, Instagram, X / Twitter and LinkedIn links tapped in WhatsApp, Gmail, Messages… open in SuperApp, on that site. If the site is already open, the link opens over it, so the page you were on stays as it was; back closes the link and returns to the app you tapped it in. Links to other sites still open in your browser.
+- **Links from other apps.** Facebook, Instagram, X / Twitter and LinkedIn links tapped in WhatsApp, Gmail, Messages… open in SuperApp, on that site (if it has several accounts, you pick which one). If it's already open, the link opens over it, so the page you were on stays as it was; back closes the link and returns to the app you tapped it in. Links to other sites still open in your browser.
   - **Android 12 and newer** only send these links to an app you approve. Once: open the menu → **Open links in SuperApp** (it shows Off / On) → **Add link** → tick every link → **Add**. On Android 11 and older, pick SuperApp (and **Always**) the first time you tap such a link.
   - If the official Facebook, Instagram, X or LinkedIn app is installed, it claims its links first and Android greys them out under **Add link**. In that app's App info → **Open by default**, choose **In your browser** (on older Android, turn off **Open supported links**) to free them for SuperApp.
   - Only plain `http`/`https` links on those sites' hosts are accepted, and they're reloaded over `https` from the checked host, so a crafted link can't slip another site into a site's tab.

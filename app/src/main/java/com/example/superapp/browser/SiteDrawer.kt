@@ -10,52 +10,59 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.superapp.R
-import com.example.superapp.data.Site
+import com.example.superapp.data.Account
+import com.example.superapp.ui.accountChip
+import com.example.superapp.ui.accountLabel
+import com.example.superapp.ui.accountTitle
+import com.example.superapp.ui.addChip
 import com.example.superapp.ui.dp
 import com.example.superapp.ui.homeChip
 import com.example.superapp.ui.linkChip
-import com.example.superapp.ui.siteChip
 
 /**
- * The site screen's menu: Home plus every site, sliding in over the page from the start edge,
- * with the app [version] at the bottom. The current site is highlighted and loaded sites carry a
- * dot, so switching is one tap. It closes on a pick, a tap outside it, or back.
+ * The site screen's menu: Home, every account and "Add account", sliding in over the page from
+ * the start edge, with the app [version] at the bottom. The current account is highlighted and
+ * loaded ones carry a dot, so switching is one tap; an account with a label ("Account 2", or its
+ * nickname) has a pencil that edits the nickname ([onEditNickname]), and long-pressing an account
+ * opens its menu ([onAccountMenu]). It closes on a pick, a tap outside it, or back.
  *
  * With [linkApproval] (Android 12+), an "Open links in SuperApp" row above the version shows
  * whether the sites' links open here and leads to [onLinkSettings].
  */
 class SiteDrawer(
     private val layer: View,
-    sites: List<Site>,
     version: String,
     private val covered: View,
     private val onHome: () -> Unit,
-    private val onSite: (Site) -> Unit,
+    private val onAccount: (Account) -> Unit,
+    private val onAccountMenu: (Account) -> Unit,
+    private val onEditNickname: (Account) -> Unit,
+    onAddAccount: () -> Unit,
     private val linkApproval: (() -> LinkApproval)? = null,
     onLinkSettings: () -> Unit = {},
 ) {
     private val panel: View = layer.findViewById(R.id.drawer)
     private val scrim: View = layer.findViewById(R.id.drawer_scrim)
-    private val rows = LinkedHashMap<Site, View>()
+    private val items: LinearLayout = layer.findViewById(R.id.drawer_items)
+    private val inflater = LayoutInflater.from(layer.context)
+    private val rows = LinkedHashMap<Account, View>()
     private val linkRow: View?
+
+    // What open() was given, to mark rows rebuilt while the drawer is open (a nickname edited there).
+    private var current: Account? = null
+    private var isLoaded: (Account) -> Boolean = { false }
 
     var isOpen = false
         private set
 
     init {
         val context = layer.context
-        val items = layer.findViewById<LinearLayout>(R.id.drawer_items)
-        val inflater = LayoutInflater.from(context)
-        items.addView(row(inflater, items, context.getString(R.string.menu_home), context.homeChip()) { pick(onHome) })
-        for (site in sites) {
-            val row = row(inflater, items, site.name, context.siteChip(site)) { pick { onSite(site) } }
-            rows[site] = row
-            items.addView(row)
-        }
+        items.addView(row(items, context.getString(R.string.menu_home), context.homeChip()) { pick(onHome) })
+        items.addView(row(items, context.getString(R.string.add_account), context.addChip()) { pick(onAddAccount) })
         linkRow = linkApproval?.let {
             val footer = layer.findViewById<LinearLayout>(R.id.drawer_links)
             footer.visibility = View.VISIBLE
-            row(inflater, footer, context.getString(R.string.links_title), context.linkChip()) { pick(onLinkSettings) }
+            row(footer, context.getString(R.string.links_title), context.linkChip()) { pick(onLinkSettings) }
                 .also(footer::addView)
         }
         layer.findViewById<TextView>(R.id.drawer_version).text = context.getString(R.string.version, version)
@@ -66,16 +73,42 @@ class SiteDrawer(
         scrim.setOnClickListener { close() }
     }
 
-    /** Opens the drawer, highlighting [current] and marking the sites [isLoaded] reports. */
-    fun open(current: Site?, isLoaded: (Site) -> Boolean) {
+    /** Lists [accounts], in order, between Home and "Add account". */
+    fun showAccounts(accounts: List<Account>) {
+        val context = layer.context
+        rows.values.forEach(items::removeView)
+        rows.clear()
+        for (account in accounts) {
+            val row = row(items, account.site.name, context.accountChip(account)) { pick { onAccount(account) } }
+            context.accountLabel(account)?.let { label ->
+                row.findViewById<TextView>(R.id.detail).apply {
+                    text = label
+                    visibility = View.VISIBLE
+                }
+                // The drawer stays open, so the new nickname shows right where it was edited.
+                row.findViewById<View>(R.id.edit).apply {
+                    contentDescription = context.getString(R.string.cd_edit_nickname, context.accountTitle(account))
+                    setOnClickListener { onEditNickname(account) }
+                    visibility = View.VISIBLE
+                }
+            }
+            row.setOnLongClickListener {
+                pick { onAccountMenu(account) }
+                true
+            }
+            items.addView(row, items.childCount - 1)
+            rows[account] = row
+        }
+        if (isOpen) markRows()
+    }
+
+    /** Opens the drawer, highlighting [current] and marking the accounts [isLoaded] reports. */
+    fun open(current: Account?, isLoaded: (Account) -> Boolean) {
         if (isOpen) return
         isOpen = true
-        for ((site, row) in rows) {
-            val loaded = isLoaded(site)
-            row.isSelected = site === current
-            row.findViewById<View>(R.id.live).visibility = if (loaded) View.VISIBLE else View.GONE
-            row.contentDescription = if (loaded) layer.context.getString(R.string.cd_site_open, site.name) else site.name
-        }
+        this.current = current
+        this.isLoaded = isLoaded
+        markRows()
         showLinkApproval()
         val width = panelWidth()
         panel.layoutParams = panel.layoutParams.apply { this.width = width }
@@ -110,6 +143,17 @@ class SiteDrawer(
         action()
     }
 
+    /** Highlights the current account's row and marks the loaded ones (see [open]). */
+    private fun markRows() {
+        for ((account, row) in rows) {
+            val loaded = isLoaded(account)
+            val title = layer.context.accountTitle(account)
+            row.isSelected = account === current
+            row.findViewById<View>(R.id.live).visibility = if (loaded) View.VISIBLE else View.GONE
+            row.contentDescription = if (loaded) layer.context.getString(R.string.cd_site_open, title) else title
+        }
+    }
+
     /** Refreshed on every open: the user may have changed it in Android's settings meanwhile. */
     private fun showLinkApproval() {
         val row = linkRow ?: return
@@ -142,7 +186,7 @@ class SiteDrawer(
     private fun hiddenOffset(width: Int): Float =
         if (layer.layoutDirection == View.LAYOUT_DIRECTION_RTL) width.toFloat() else -width.toFloat()
 
-    private fun row(inflater: LayoutInflater, parent: ViewGroup, label: String, icon: Drawable, onClick: () -> Unit): View =
+    private fun row(parent: ViewGroup, label: String, icon: Drawable, onClick: () -> Unit): View =
         inflater.inflate(R.layout.drawer_item, parent, false).apply {
             findViewById<ImageView>(R.id.icon).setImageDrawable(icon)
             findViewById<TextView>(R.id.label).text = label

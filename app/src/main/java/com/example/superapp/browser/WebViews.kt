@@ -12,9 +12,14 @@ import com.example.superapp.R
 internal const val PAUSE_MEDIA_JS =
     "document.querySelectorAll('video,audio').forEach(function(m){m.pause()})"
 
-/** A WebView set up like a mobile browser tab. */
+/**
+ * A WebView set up like a mobile browser tab, in WebView profile [profile] (null: the default
+ * profile), whose cookies and site data are the only ones its pages see.
+ */
 @SuppressLint("SetJavaScriptEnabled")
-internal fun newWebView(context: Context): WebView = WebView(context).apply {
+internal fun newWebView(context: Context, profile: String?, profiles: Profiles): WebView = WebView(context).apply {
+    // First: WebView only lets a WebView move to another profile before anything is done with it.
+    if (profile != null) profiles.use(this, profile)
     settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -31,6 +36,7 @@ internal fun newWebView(context: Context): WebView = WebView(context).apply {
         javaScriptCanOpenWindowsAutomatically = true
         useChromeIdentity()
     }
+    // A setting of this WebView itself, so the default profile's CookieManager sets it for any profile.
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
     addPageTweaks()
     // Visible only until the page paints; match the theme the page will most likely use.

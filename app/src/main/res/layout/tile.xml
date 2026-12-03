@@ -3,6 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clickable="true"
+    android:clipToPadding="false"
     android:focusable="true"
     android:foreground="@drawable/tile_ripple"
     android:padding="18dp">
@@ -24,7 +25,7 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Shown while the site is loaded in the background (reopening it is instant). -->
+    <!-- Shown while the account is loaded in the background (reopening it is instant). -->
     <View
         android:id="@+id/live"
         android:layout_width="10dp"
@@ -35,13 +36,60 @@
         android:importantForAccessibility="no"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/name"
-        android:layout_width="wrap_content"
+    <!-- The account's number, over the glyph's corner, when the site has several accounts
+         (an AccountBadge, set in code). -->
+    <View
+        android:id="@+id/badge"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginStart="28dp"
+        android:layout_marginTop="28dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
-        android:importantForAccessibility="no"
-        android:textColor="@color/text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:importantForAccessibility="no"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <!-- Which account: its nickname, or "Account 2" when the site has several. Its end
+             leaves room for the pencil. -->
+        <TextView
+            android:id="@+id/account"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="28dp"
+            android:ellipsize="end"
+            android:importantForAccessibility="no"
+            android:maxLines="1"
+            android:textColor="#E6FFFFFF"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Edits the account's nickname; shown with the account line, centered on it. It reaches
+         into the tile's padding so it can be bigger to tap than it looks. -->
+    <ImageButton
+        android:id="@+id/edit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="-11dp"
+        android:layout_marginBottom="-11dp"
+        android:background="@drawable/edit_button_background"
+        android:contentDescription="@string/account_nickname"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_edit"
+        android:visibility="gone" />
 </com.example.superapp.ui.SquareFrameLayout>

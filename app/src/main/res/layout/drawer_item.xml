@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One row of the site drawer: chip, name (plus an optional detail line), and a dot when the
-     site is already loaded. -->
+<!-- One row of the site drawer: chip, name (plus an optional detail line), a dot when the site is
+     already loaded, and for an account with a label ("Account 2", or its nickname) a pencil that
+     edits its nickname. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -55,5 +56,19 @@
         android:layout_height="8dp"
         android:background="@drawable/live_dot"
         android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/edit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="-8dp"
+        android:background="@drawable/ripple_light"
+        android:contentDescription="@string/account_nickname"
+        android:padding="10dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_edit"
+        android:tint="@color/text_secondary"
         android:visibility="gone" />
 </LinearLayout>

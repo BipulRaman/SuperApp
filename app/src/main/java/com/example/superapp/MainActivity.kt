@@ -3,6 +3,7 @@ package com.example.superapp
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -39,6 +40,7 @@ import com.example.superapp.browser.FileChooser
 import com.example.superapp.browser.FullscreenVideo
 import com.example.superapp.browser.LinkApproval
 import com.example.superapp.browser.LiteMode
+import com.example.superapp.browser.Profiles
 import com.example.superapp.browser.Route
 import com.example.superapp.browser.SiteDrawer
 import com.example.superapp.browser.Tab
@@ -56,20 +58,31 @@ import com.example.superapp.browser.openExternally
 import com.example.superapp.browser.openInApp
 import com.example.superapp.browser.openInBrowser
 import com.example.superapp.browser.openLinkSettings
+import com.example.superapp.browser.profilesFor
 import com.example.superapp.browser.routeFor
 import com.example.superapp.browser.runPageTweaks
 import com.example.superapp.browser.toSendIntent
 import com.example.superapp.browser.withoutTracking
+import com.example.superapp.data.Account
+import com.example.superapp.data.Accounts
 import com.example.superapp.data.SITES
 import com.example.superapp.data.Site
 import com.example.superapp.home.HomeScreen
 import com.example.superapp.ui.LiteToggle
+import com.example.superapp.ui.accountTitle
+import com.example.superapp.ui.askNickname
+import com.example.superapp.ui.confirmRemoveAccount
+import com.example.superapp.ui.explainAccountsUnsupported
+import com.example.superapp.ui.pickAccountForLink
+import com.example.superapp.ui.pickSiteForAccount
 import com.example.superapp.ui.setUpEdgeToEdge
+import com.example.superapp.ui.showAccountMenu
 
 /**
  * The only activity. It switches between the home grid and the site screen, owns the lifecycle
- * and back navigation, connects the WebViews' callbacks to the browser features, and opens site
- * links tapped in other apps (singleTask, so they reach the running app via onNewIntent).
+ * and back navigation, manages the accounts (each site's, plus the ones added to it), connects
+ * the WebViews' callbacks to the browser features, and opens site links tapped in other apps
+ * (singleTask, so they reach the running app via onNewIntent).
  *
  * Speed comes from never throwing work away (see [Tabs]) and from warming up the WebView engine
  * right after the first frame, so even the first tap doesn't pay for engine start-up.
@@ -80,6 +93,8 @@ class MainActivity : Activity() {
     private lateinit var browser: BrowserScreen
     private lateinit var drawer: SiteDrawer
     private lateinit var tabs: Tabs
+    private lateinit var accounts: Accounts
+    private lateinit var profiles: Profiles
     private lateinit var fullscreen: FullscreenVideo
     private lateinit var liteMode: LiteMode
     private lateinit var liteToggles: List<LiteToggle>
@@ -95,6 +110,9 @@ class MainActivity : Activity() {
      */
     private var linkFromApp: WebView? = null
 
+    /** "Which account?" for a link from another app, while it's asking; a newer link replaces it. */
+    private var linkPicker: AlertDialog? = null
+
     private val blankPoster by lazy(LazyThreadSafetyMode.NONE) { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +121,15 @@ class MainActivity : Activity() {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         setContentView(R.layout.activity_main)
         window.setUpEdgeToEdge(findViewById(R.id.root))
-        home = HomeScreen(findViewById(R.id.home), SITES, ::open)
+        accounts = Accounts(getSharedPreferences("accounts", MODE_PRIVATE), SITES)
+        profiles = profilesFor(this)
+        home = HomeScreen(
+            findViewById(R.id.home),
+            onOpen = ::open,
+            onMenu = ::openAccountMenu,
+            onEditNickname = ::editNickname,
+            onAdd = ::addAccount,
+        )
         browser = BrowserScreen(
             findViewById(R.id.browser),
             onMenu = ::openDrawer,
@@ -113,20 +139,23 @@ class MainActivity : Activity() {
         )
         drawer = SiteDrawer(
             findViewById(R.id.drawer_layer),
-            SITES,
             version = BuildConfig.VERSION_NAME,
             covered = findViewById(R.id.browser),
             onHome = ::showHome,
-            onSite = ::open,
+            onAccount = ::open,
+            onAccountMenu = ::openAccountMenu,
+            onEditNickname = ::editNickname,
+            onAddAccount = ::addAccount,
             // Android 12+ only sends the sites' links to SuperApp once the user approves them.
             linkApproval = if (Build.VERSION.SDK_INT >= 31) this::linkApproval else null,
             onLinkSettings = ::openLinkSettingsWithHint,
         )
-        tabs = Tabs(this, browser.webContainer, liveSiteLimit(), ::attachCallbacks)
+        tabs = Tabs(this, browser.webContainer, liveSiteLimit(), profiles, ::attachCallbacks)
         fullscreen = FullscreenVideo(this, findViewById(R.id.fullscreen), ::updateBackCallback)
         liteMode = LiteMode(this)
         liteToggles = listOf(R.id.home_lite, R.id.drawer_lite).map { LiteToggle(findViewById(it), ::setLiteMode) }
         liteToggles.forEach { it.show(liteMode.isOn) }
+        showAccounts()
         // Started by a link tapped in another app. Not when restored or reopened from Recents,
         // which hand back the same link that was already shown.
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
@@ -134,7 +163,11 @@ class MainActivity : Activity() {
         }
         afterFirstFrame {
             Looper.myQueue().addIdleHandler {
-                if (!isDestroyed) tabs.prewarm()
+                if (!isDestroyed) {
+                    tabs.prewarm()
+                    // What WebView couldn't delete of accounts removed during the last run.
+                    profiles.deletePending()
+                }
                 false
             }
         }
@@ -189,25 +222,40 @@ class MainActivity : Activity() {
 
     // ---- Screens -----------------------------------------------------------------------------
 
-    private fun open(site: Site) {
+    private fun open(account: Account) {
+        // An added account never opens without its own profile: it would see another's logins.
+        if (account.profile != null && !profiles.isSupported) return explainAccountsUnsupported()
         linkFromApp = null
-        showTab(tabs.show(site))
+        showTab(tabs.show(account))
     }
 
     private fun showTab(tab: Tab) {
-        browser.showSite(tab.site, tab.progress)
+        browser.showAccount(tab.account, tab.progress)
         home.isVisible = false
         browser.isVisible = true
         onTabsChanged()
     }
 
-    /** Shows a site link another app sent (e.g. tapped in WhatsApp) on that site's tab. */
+    /**
+     * Shows a site link another app sent (e.g. tapped in WhatsApp) on that site's tab. When the
+     * site has several accounts, the user picks the one that opens it; Cancel leaves it unopened.
+     */
     private fun openLink(intent: Intent) {
         val link = incomingLink(intent, SITES) ?: return
         val fromOtherApp = referrer?.host != packageName
         drawer.close(animate = false)
         fullscreen.exit()
-        val tab = tabs.showLink(link.site, link.url)
+        linkPicker?.dismiss()
+        // Added accounts only open with their own profile (see open()).
+        val choices = accounts.of(link.site).filter { it.profile == null || profiles.isSupported }
+        if (choices.size == 1) return showLink(choices.single(), link.url, fromOtherApp)
+        linkPicker = pickAccountForLink(link.site, displayUrl(link.url), choices) { account ->
+            showLink(account, link.url, fromOtherApp)
+        }
+    }
+
+    private fun showLink(account: Account, url: String, fromOtherApp: Boolean) {
+        val tab = tabs.showLink(account, url)
         showTab(tab)
         linkFromApp = if (fromOtherApp) tab.top else null
     }
@@ -222,15 +270,69 @@ class MainActivity : Activity() {
         onTabsChanged()
     }
 
-    /** Unloads the site on screen to free its memory and returns to the grid; logins stay. */
+    /** Unloads the account on screen to free its memory and returns to the grid; logins stay. */
     private fun closeSite() {
         tabs.closeActive() ?: return
         showHome()
     }
 
     private fun onTabsChanged() {
-        home.showOpenSites(tabs::isOpen)
+        home.showOpen(tabs::isOpen)
         updateBackCallback()
+    }
+
+    // ---- Accounts ----------------------------------------------------------------------------
+
+    /** Shows the accounts as they are now: home tiles, drawer rows, and the name of the one on screen. */
+    private fun showAccounts() {
+        home.showAccounts(accounts.all)
+        drawer.showAccounts(accounts.all)
+        tabs.active?.let { browser.showAccount(it.account, it.progress) }
+        onTabsChanged()
+    }
+
+    /** "Add account" (home screen, drawer): asks for the site, then adds an account there. */
+    private fun addAccount() {
+        if (!profiles.isSupported) return explainAccountsUnsupported()
+        pickSiteForAccount(SITES.filter(accounts::canAdd), ::addAccount)
+    }
+
+    /** Adds an account to [site] and opens it, so the user can sign in. */
+    private fun addAccount(site: Site) {
+        if (!profiles.isSupported) return explainAccountsUnsupported()
+        if (!accounts.canAdd(site)) return
+        val account = accounts.add(site)
+        showAccounts()
+        open(account)
+    }
+
+    /** Long-press on an account: add another one to its site, edit its nickname, or remove it if it was added. */
+    private fun openAccountMenu(account: Account) {
+        val site = account.site
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        if (accounts.canAdd(site)) actions += getString(R.string.add_account_to, site.name) to { addAccount(site) }
+        actions += getString(R.string.account_nickname) to { editNickname(account) }
+        if (account.profile != null) actions += getString(R.string.account_remove) to { removeAccountIfConfirmed(account) }
+        showAccountMenu(account, actions)
+    }
+
+    /** Gives [account] a nickname ("Work"...) shown in place of "Account 2"; clearing it brings that back. */
+    private fun editNickname(account: Account) = askNickname(account) { nickname ->
+        accounts.setNickname(account, nickname)
+        showAccounts()
+    }
+
+    private fun removeAccountIfConfirmed(account: Account) = confirmRemoveAccount(account) { removeAccount(account) }
+
+    /** Closes an added account's tab and forgets it; deleting its profile signs it out. */
+    private fun removeAccount(account: Account) {
+        val profile = account.profile ?: return
+        val onScreen = tabs.active?.account === account
+        tabs.close(account)
+        accounts.remove(account)
+        profiles.delete(profile)
+        if (onScreen) showHome()
+        showAccounts()
     }
 
     private val batterySaverChanged = object : BroadcastReceiver() {
@@ -246,7 +348,7 @@ class MainActivity : Activity() {
     }
 
     private fun openDrawer() {
-        drawer.open(tabs.active?.site, tabs::isOpen)
+        drawer.open(tabs.active?.account, tabs::isOpen)
         updateBackCallback()
     }
 
@@ -320,7 +422,7 @@ class MainActivity : Activity() {
         }
         target.image?.let { image ->
             menu.add(R.string.menu_save_image).setOnMenuItemClickListener {
-                downloads.start(image, webView.settings.userAgentString, null, imageMimeType(image))
+                downloads.start(image, webView.settings.userAgentString, null, imageMimeType(image), cookiesFor(webView, image))
                 true
             }
             menu.add(R.string.menu_copy_image_link).setOnMenuItemClickListener { copyToClipboard(image); true }
@@ -333,12 +435,16 @@ class MainActivity : Activity() {
         webView.webViewClient = pageClient
         webView.webChromeClient = chromeClient
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            downloads.start(url, userAgent, contentDisposition, mimeType)
+            downloads.start(url, userAgent, contentDisposition, mimeType, cookiesFor(webView, url))
         }
         registerForContextMenu(webView)
         webView.addWebShare(::shareFromPage)
         liteMode.setUp(webView)
     }
+
+    /** The cookies [webView]'s account has for [url], for its downloads: never another account's. */
+    private fun cookiesFor(webView: WebView, url: String): String? =
+        tabs.find(webView)?.let { profiles.cookie(it.account.profile, url) }
 
     // Lint misses the onRenderProcessGone override below in a Kotlin anonymous object.
     @SuppressLint("MissingOnRenderProcessGone")
@@ -417,7 +523,7 @@ class MainActivity : Activity() {
         val closed = tabs.discard(view)
         if (activeOwner != null && closed != null) {
             showHome()
-            Toast.makeText(this, getString(R.string.site_closed, closed.site.name), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.site_closed, accountTitle(closed.account)), Toast.LENGTH_LONG).show()
         } else {
             if (activeOwner != null) browser.setProgress(activeOwner.progress, animate = false)
             onTabsChanged()

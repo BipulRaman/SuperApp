@@ -5,11 +5,12 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.example.superapp.R
-import com.example.superapp.data.Site
+import com.example.superapp.data.Account
 import com.example.superapp.ui.ACCENT_COLORS
-import com.example.superapp.ui.siteChip
+import com.example.superapp.ui.accountChip
+import com.example.superapp.ui.accountTitle
 
-/** The site screen around the WebViews: toolbar (menu, site title, close, reload, share) and progress bar. */
+/** The site screen around the WebViews: toolbar (menu, account title, close, reload, share) and progress bar. */
 class BrowserScreen(
     private val view: View,
     onMenu: () -> Unit,
@@ -39,10 +40,13 @@ class BrowserScreen(
             view.visibility = if (value) View.VISIBLE else View.GONE
         }
 
-    fun showSite(site: Site, progress: Int) {
-        title.text = site.name
-        title.setCompoundDrawablesRelative(title.context.siteChip(site), null, null, null)
-        close.contentDescription = view.context.getString(R.string.cd_close_site, site.name)
+    /** Titles the screen with [account]'s name and chip (numbered when its site has several accounts). */
+    fun showAccount(account: Account, progress: Int) {
+        val context = view.context
+        val name = context.accountTitle(account)
+        title.text = name
+        title.setCompoundDrawablesRelative(context.accountChip(account), null, null, null)
+        close.contentDescription = context.getString(R.string.cd_close_site, name)
         setProgress(progress, animate = false)
     }
 

@@ -6,13 +6,15 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.FrameLayout
+import com.example.superapp.data.Account
 import com.example.superapp.data.Site
 
-/** An opened site, its WebView, and the windows shown over it. */
-class Tab internal constructor(val site: Site, val webView: WebView) {
+/** An opened account, its WebView, and the windows shown over it. */
+class Tab internal constructor(val account: Account, val webView: WebView) {
+
+    val site: Site get() = account.site
 
     /**
      * Windows over the site, newest last: pop-ups its pages opened (sign-in, links meant for a new
@@ -33,27 +35,34 @@ class Tab internal constructor(val site: Site, val webView: WebView) {
 }
 
 /**
- * One persistent WebView per site, which is what makes SuperApp fast: a site's WebView is created
- * the first time it is opened and is then only hidden and paused when you leave, never destroyed,
- * so going back is instant and lands exactly where you were. [setUp] attaches the activity's
- * callbacks to every new WebView.
+ * One persistent WebView per account (a site's first account, or one added to it), which is what
+ * makes SuperApp fast: an account's WebView is created the first time it is opened and is then
+ * only hidden and paused when you leave, never destroyed, so going back is instant and lands
+ * exactly where you were. [setUp] attaches the activity's callbacks to every new WebView.
  *
- * All WebViews share one renderer process, so on phones with less memory at most [maxLive] sites
- * stay loaded: opening another one closes the least recently used hidden site first, rather than
- * risking the system killing the renderer (which would close every site at once).
+ * Accounts are kept apart: every WebView of an added account (its pages, pop-ups and link
+ * windows) is created in that account's WebView profile ([Profiles]), so it never sees another
+ * account's cookies or site data. The pre-warmed WebView is in the default profile, so only a
+ * site's first account takes it.
  *
- * Battery: pages only run while a site is on screen. Hidden sites stop their media and are
+ * The first accounts' tabs share one renderer process (each added account's run in one of its
+ * own), so on phones with less memory at most [maxLive] tabs stay loaded: opening another one
+ * closes the least recently used hidden tab first, rather than risking the system killing a
+ * renderer (which would close every tab it runs at once).
+ *
+ * Battery: pages only run while a tab is on screen. Hidden tabs stop their media and are
  * throttled by WebView; on the home grid and in the background, every page's scripts, timers and
- * layout are paused (see [updateTimers]); in Battery Saver ([saveBattery]) only one site stays
+ * layout are paused (see [updateTimers]); in Battery Saver ([saveBattery]) only one tab stays
  * loaded.
  */
-class Tabs(
+class Tabs internal constructor(
     private val context: Context,
     private val container: ViewGroup,
     private val maxLive: Int,
+    private val profiles: Profiles,
     private val setUp: (WebView) -> Unit,
 ) {
-    // Access order: iteration starts at the least recently shown tab.
+    // By Account.key, in access order: iteration starts at the least recently shown tab.
     private val tabs = LinkedHashMap<String, Tab>(8, 0.75f, true)
     private var spare: WebView? = null
     private var started = false
@@ -69,7 +78,7 @@ class Tabs(
         private set
 
     /**
-     * Android's Battery Saver is on: only one site stays loaded (the one on screen, or last shown)
+     * Android's Battery Saver is on: only one tab stays loaded (the one on screen, or last shown)
      * and no WebView is pre-warmed. Turning it on closes the rest right away.
      */
     var saveBattery = false
@@ -81,26 +90,26 @@ class Tabs(
             closeLeastRecentlyUsed(keep = 1)
         }
 
-    fun isOpen(site: Site) = site.id in tabs
+    fun isOpen(account: Account) = account.key in tabs
 
-    /** The tab [webView] belongs to, as its site or as one of its pop-ups. */
+    /** The tab [webView] belongs to, as its page or as one of its pop-ups. */
     fun find(webView: WebView): Tab? = tabs.values.firstOrNull { it.webView === webView || it.popups.contains(webView) }
 
-    /** Shows [site]'s tab, creating and loading it the first time. */
-    fun show(site: Site): Tab = show(site, site.url)
+    /** Shows [account]'s tab, creating and loading it the first time. */
+    fun show(account: Account): Tab = show(account, account.site.url)
 
     /**
-     * Shows [url], a link to [site] that another app sent. A site that isn't open yet opens
-     * straight at the link. An open one keeps its page and shows the link in a window over it, so
-     * closing the link lands back where you were; a link window already on screen is replaced
-     * rather than stacked.
+     * Shows [url], a link to [account]'s site that another app sent. An account that isn't open
+     * yet opens straight at the link. An open one keeps its page and shows the link in a window
+     * over it, so closing the link lands back where you were; a link window already on screen is
+     * replaced rather than stacked.
      */
-    fun showLink(site: Site, url: String): Tab {
-        if (site.id !in tabs) return show(site, url)
-        val tab = show(site)
+    fun showLink(account: Account, url: String): Tab {
+        if (account.key !in tabs) return show(account, url)
+        val tab = show(account)
         tab.linkWindow?.takeIf { it === tab.top }?.let(::closePopup)
         for (view in tab.views) view.evaluateJavascript(PAUSE_MEDIA_JS, null)
-        val window = takeSpare()
+        val window = takeSpare(account.profile)
         container.addView(window, container.indexOfChild(tab.top) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         tab.popups += window
         tab.linkWindow = window
@@ -109,14 +118,14 @@ class Tabs(
         return tab
     }
 
-    private fun show(site: Site, url: String): Tab {
-        val tab = tabs[site.id] ?: run {
+    private fun show(account: Account, url: String): Tab {
+        val tab = tabs[account.key] ?: run {
             closeLeastRecentlyUsed(keep = maxLive - 1)
-            val webView = takeSpare()
+            val webView = takeSpare(account.profile)
             // Index 0 keeps the WebViews below the progress bar.
             container.addView(webView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             webView.loadUrl(url)
-            Tab(site, webView).also { tabs[site.id] = it }
+            Tab(account, webView).also { tabs[account.key] = it }
         }
         if (active !== tab) {
             active?.let(::hide)
@@ -138,8 +147,14 @@ class Tabs(
         updateTimers()
     }
 
-    /** Closes the tab on screen with its windows; opening the site again loads it afresh. */
+    /** Closes the tab on screen with its windows; opening the account again loads it afresh. */
     fun closeActive(): Tab? = active?.also {
+        close(it)
+        updateTimers()
+    }
+
+    /** Closes [account]'s tab with its windows, if it's open (e.g. the account is being removed). */
+    fun close(account: Account): Tab? = tabs[account.key]?.also {
         close(it)
         updateTimers()
     }
@@ -150,7 +165,8 @@ class Tabs(
      */
     fun openPopup(opener: WebView): WebView? {
         val tab = find(opener) ?: return null
-        val popup = create()
+        // In the opener's profile: the window shows a page that the opener's page opened there.
+        val popup = create(tab.account.profile)
         container.addView(popup, container.indexOfChild(tab.top) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (tab !== active) popup.visibility = View.GONE
         tab.popups += popup
@@ -169,7 +185,7 @@ class Tabs(
     }
 
     /**
-     * Destroys [webView]: a pop-up just closes, a site's WebView takes its whole tab with it.
+     * Destroys [webView]: a pop-up just closes, a tab's own WebView takes its whole tab with it.
      * Returns the tab that was closed, if any.
      */
     fun discard(webView: WebView): Tab? {
@@ -204,7 +220,7 @@ class Tabs(
 
     /** Creates a WebView ahead of time, so the first site opened doesn't pay for engine start-up. */
     fun prewarm() {
-        if (spare == null && !saveBattery) spare = create()
+        if (spare == null && !saveBattery) spare = create(profile = null)
     }
 
     fun onStart() {
@@ -219,7 +235,7 @@ class Tabs(
         val views = active?.views.orEmpty()
         views.forEach(WebView::onPause)
         if (anyWebView() == null) return
-        CookieManager.getInstance().flush()
+        profiles.flush()
         if (views.isEmpty()) {
             updateTimers()
             return
@@ -254,13 +270,19 @@ class Tabs(
         timersPaused = pause
     }
 
-    private fun create(): WebView = newWebView(context).also(setUp)
+    private fun create(profile: String?): WebView = newWebView(context, profile, profiles).also(setUp)
 
-    /** Every WebView: the sites', their windows, and the pre-warmed one. */
+    /** Every WebView: the tabs', their windows, and the pre-warmed one. */
     fun allWebViews(): List<WebView> = tabs.values.flatMap { it.views } + listOfNotNull(spare)
 
-    /** The pre-warmed WebView if there is one, else a new one. */
-    private fun takeSpare(): WebView = (spare ?: create()).also { spare = null }
+    /**
+     * A WebView for [profile]: the pre-warmed one if there is one and the profile is the default
+     * one it was made in, else a new one.
+     */
+    private fun takeSpare(profile: String?): WebView {
+        if (profile != null) return create(profile)
+        return (spare ?: create(profile = null)).also { spare = null }
+    }
 
     /** A hidden tab stays loaded but stops drawing, playing media and (mostly) running. */
     private fun hide(tab: Tab) {
@@ -272,7 +294,7 @@ class Tabs(
     }
 
     private fun close(tab: Tab) {
-        tabs.remove(tab.site.id)
+        tabs.remove(tab.account.key)
         if (tab === active) active = null
         tab.views.forEach(::destroy)
         tab.popups.clear()

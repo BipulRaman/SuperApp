@@ -1,11 +1,22 @@
 package com.example.superapp.ui
 
+import android.content.Context
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.widget.Switch
 import com.example.superapp.R
+
+/** A row's title with a smaller, dimmer line under it saying what it does. */
+internal fun Context.titleWithDetail(title: String, detail: String): CharSequence {
+    val text = SpannableStringBuilder(title).append('\n')
+    val start = text.length
+    text.append(detail)
+    text.setSpan(AbsoluteSizeSpan(13, true), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    text.setSpan(ForegroundColorSpan(getColor(R.color.text_secondary)), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    return text
+}
 
 /**
  * One of the Lite mode switches (top of the home screen and of the drawer): leaf chip, title,
@@ -17,12 +28,7 @@ internal class LiteToggle(private val switch: Switch, private val onChange: (Boo
 
     init {
         val context = switch.context
-        val text = SpannableStringBuilder(context.getString(R.string.lite_title)).append('\n')
-        val detail = text.length
-        text.append(context.getString(R.string.lite_detail))
-        text.setSpan(AbsoluteSizeSpan(13, true), detail, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(ForegroundColorSpan(context.getColor(R.color.text_secondary)), detail, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        switch.text = text
+        switch.text = context.titleWithDetail(context.getString(R.string.lite_title), context.getString(R.string.lite_detail))
         switch.setOnCheckedChangeListener { _, on ->
             switch.setCompoundDrawablesRelative(context.liteChip(on), null, null, null)
             if (!showing) onChange(on)

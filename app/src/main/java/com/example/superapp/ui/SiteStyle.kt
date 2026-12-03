@@ -50,6 +50,14 @@ internal fun Context.linkChip(): Drawable {
     return chip(background, R.drawable.ic_link)
 }
 
+/** Chip for "Add account" (home screen and site drawer): a plus on slate. */
+internal fun Context.addChip(): Drawable {
+    val background = GradientDrawable()
+    background.cornerRadius = dp(7).toFloat()
+    background.setColor(0xFF334155.toInt())
+    return chip(background, R.drawable.ic_add)
+}
+
 /** Chip for the Lite mode switch: a leaf, green while lite mode is on. */
 internal fun Context.liteChip(on: Boolean): Drawable {
     val background = GradientDrawable()

@@ -15,4 +15,10 @@
     </style>
 
     <style name="Theme.SuperApp" parent="Theme.SuperApp.Common" />
+
+    <!-- SuperApp's own dialogs (accounts) are dark like its screens, whatever the system theme. -->
+    <style name="Theme.SuperApp.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorBackground">#FF121933</item>
+    </style>
 </resources>
